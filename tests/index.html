@@ -1,0 +1,69 @@
+<!doctype html><html lang="sl"><meta charset="utf-8"><title>Testi omrežnine</title>
+<style>body{font:16px/1.5 system-ui;margin:24px}.x{color:#b00020;font-weight:600}</style>
+<h1>Testi</h1><ol id="t"></ol><p id="vsota"></p>
+<script src="../js/omreznina.js"></script><script src="../js/mojelektro.js"></script>
+<script>
+{
+const O = Omreznina; let slabo = 0, vseh = 0;
+const ok = (ime, dobil, pricakovan, tol = 0) => {
+  const d = typeof pricakovan === 'number' ? Math.abs(dobil - pricakovan) <= tol + 1e-12 : JSON.stringify(dobil) === JSON.stringify(pricakovan);
+  vseh++; if (!d) slabo++;
+  const li = document.createElement('li'); li.textContent = `${d ? 'v redu' : 'NAPAKA'}: ${ime}${d ? '' : ` (dobil ${JSON.stringify(dobil)}, pričakoval ${JSON.stringify(pricakovan)})`}`; if (!d) li.className = 'x';
+  document.getElementById('t').append(li);
+};
+const mesec = (m, kwh, kw = [[], [], [], [], []]) => ({ m, kwh, kw, kum: kw.map(v => { const a = [0], b = [0]; v.forEach((x, i) => { a.push(a[i] + x); b.push(b[i] + x * x); }); return [a, b]; }) });
+const n = (leto, moci, presezna = false, prikljucna = 17) => ({ leto, moci, presezna, prikljucna });
+const c = x => Math.round(x * 122) / 100, M7 = [7, 7, 7, 7, 7];
+
+// objavljeni primeri: 7 kW, 500 kWh, z DDV (varcevanje-energije.si, 4. 12. 2026)
+const z = [150, 150, 100, 100, 0], p = [0, 0, 250, 150, 100];
+let r = O.obracun(mesec(12, z), n(2026, M7)); ok('december 2026 moč 34,86', c(r.moc), 34.86, .011); ok('december 2026 energija 12,01', c(r.energija), 12.01, .011);
+r = O.obracun(mesec(1, z), n(2027, M7)); ok('januar 2027 skupaj 54,91', c(r.skupaj), 54.91, .011);
+r = O.obracun(mesec(11, z), n(2027, M7)); ok('november 2027 skupaj 60,45', c(r.skupaj), 60.45, .011);
+r = O.obracun(mesec(6, p), n(2027, M7)); ok('junij 2027 skupaj 18,69', c(r.skupaj), 18.69, .011);
+
+// uradni primer presežne moči (uro.si): 4,6 kW; konice 5,4 / 4,9 / 6,1
+const o = mesec(1, [0, 0, 0, 0, 0], [[6.1, 5.4, 4.9, 4], [], [], [], []]);
+ok('presežna moč: uradni primer 5,61 EUR', O.presezek(o, 1, 4.6).kw * 3.61324 * .9, 5.61, .006); ok('presežna moč: 3 prekoračitve', O.presezek(o, 1, 4.6).n, 3);
+ok('presežna moč zamejena s priključno', O.obracun(o, n(2027, [4.6, 5, 5, 5, 5], true, 5)).bloki[0].kwEx, .4, 1e-9);
+
+// urnik
+ok('urnik ima 24 ur', [2026, 2027].every(l => O.URNIK[l].every(u => u.length === 24)), true);
+const ure = (l, ...d) => [0, 6, 7, 12, 14, 16, 17, 20, 22].map(h => O.blok(l, ...d, h)).join('');
+ok('2026 zimski delavnik', ure(2026, 2026, 1, 15), '321121123'); ok('2027 zimski delavnik', ure(2027, 2027, 1, 14), '311222123');
+ok('2026 poletni delavnik', ure(2026, 2026, 7, 15), '432232234'); ok('2027 poletni delavnik', ure(2027, 2027, 7, 14), '533444335');
+ok('2026 zimska sobota', ure(2026, 2026, 1, 17), '432232234'); ok('2027 zimska sobota', ure(2027, 2027, 1, 16), '433444334');
+ok('2026 poletna nedelja', ure(2026, 2026, 7, 19), '543343345'); ok('2027 poletna nedelja', ure(2027, 2027, 7, 18), '544555445');
+ok('velikonočni ponedeljek 2026 in 2027', [O.prostDan(2026, 4, 6), O.prostDan(2027, 3, 29), O.prostDan(2026, 4, 7)], [true, true, false]);
+ok('8. 2. 2027 je prost, 9. 2. ni', [O.prostDan(2027, 2, 8), O.prostDan(2027, 2, 9)], [true, false]);
+
+// CSV
+const pr = t => [...O.beriCSV(t)].map(([k, v]) => [new Date((k >> 1) * 6e4).toISOString().slice(0, 16), ...v]);
+ok('CSV z vejico', pr('"Časovna značka","Energija A+","Energija A-"\n"2026-01-01 00:15","0.125","0"\n"2026-01-01 00:30","0.250","0.1"'), [['2026-01-01T00:00', .125, 0], ['2026-01-01T00:15', .25, .1]]);
+ok('CSV s podpičjem in decimalno vejico', pr('﻿Časovna značka;Energija A+;Energija A-\r\n1. 1. 2026 00:15;0,125;0\r\n1. 1. 2026 00:30;1,250;0\r\n'), [['2026-01-01T00:00', .125, 0], ['2026-01-01T00:15', 1.25, 0]]);
+ok('CSV z vejicami v narekovajih', pr('Časovna značka,Energija A+\n01.01.2026 00:15,"0,125"\n01.01.2026 00:30,"0,5"').map(x => x[1]), [.125, .5]);
+let v = [], t0 = Date.UTC(2026, 9, 25, 2, 15) / 6e4; for (const x of [0, 15, 30, 45, 0, 15, 30, 45]) v.push([t0 + x, 1, 0]);
+ok('premik ure: 8 intervalov ostane', O.zlozi(v, true).size, 8);
+ok('čas UTC v slovenski', O.cas('2026-07-01T10:00:00Z') - O.cas('2026-07-01T12:00:00+02:00'), 0);
+let e = ''; try { O.beriCSV('Datum,kWh\n1,2'); } catch (x) { e = x.message; } ok('napačen CSV javi napako', /Časovna značka/.test(e), true);
+
+// moči
+ok('najmanjša moč', [O.najmanjsaMoc(3, 17), O.najmanjsaMoc(3, 11), O.najmanjsaMoc(1, 5)], [3.4, 2.8, 1.8]);
+const d = O.primer(), m27 = O.mociIzMeritev(d, 2027, 3, 17), g = [...O.zdruzi(d, 2027).values()].slice(-12);
+ok('moči iz meritev ne padajo', O.preveriMoci(m27.moci, 3, 17), '');
+const umetno = new Map(); for (let t = Date.UTC(2025, 9, 1) / 6e4; t < Date.UTC(2026, 9, 1) / 6e4; t += 15) umetno.set(t * 2, [.5, 0]);
+umetno.set(Date.UTC(2026, 0, 14, 6, 0) / 6e4 * 2, [4, 0]); ok('konica med 6. in 7. uro pozimi 2025/26 ne šteje', O.mociIzMeritev(umetno, 2027, 3, 17).moci[0], 3.4);
+umetno.set(Date.UTC(2026, 0, 14, 7, 0) / 6e4 * 2, [4, 0]); ok('konica med 7. in 8. uro šteje (16+4·2)/5 = 4,8', O.mociIzMeritev(umetno, 2027, 3, 17).moci[0], 4.8);
+
+// optimizacija: ni slabša od 400 naključnih veljavnih nastavitev in od moči iz meritev
+const cena = P => g.reduce((s, x) => s + O.obracun(x, n(2027, P, true)).skupaj, 0), opt = O.optimiraj(g, 3, 17), co = cena(opt); let min = cena(m27.moci);
+for (let i = 0; i < 400; i++) { const P = Array.from({ length: 5 }, () => 3.4 + Math.round(Math.random() * 60) / 10).sort((a, b) => a - b); min = Math.min(min, cena(P)); }
+ok('optimizacija je veljavna', O.preveriMoci(opt, 3, 17), ''); ok('optimizacija je najcenejša', co <= min + 1e-6, true);
+
+// API
+const sez = [{ datumOd: '2026-01-01T00:00:00+01:00', datumDo: '2026-12-31T23:59:59+01:00', veljavnost: true, casovniBlok1: '4.2', casovniBlok2: '4.2', casovniBlok3: 5, casovniBlok4: 5, casovniBlok5: 5, nacinDolocitve: 'DISTRIBUTER' }, { datumOd: '2027-01-01T00:00:00+01:00', casovniBlok1: 4, casovniBlok2: 4, casovniBlok3: 4, casovniBlok4: 4, casovniBlok5: 4, nacinDolocitve: 'UPORABNIK' }];
+ok('API: moči na dan', [MojElektro.mociNaDan(sez, '2026-12-17'), MojElektro.mociNaDan(sez, '2027-01-31').sam, MojElektro.mociNaDan(sez, '2025-01-01')], [{ moci: [4.2, 4.2, 5, 5, 5], sam: false }, true, null]);
+
+document.getElementById('vsota').textContent = slabo ? `${slabo} od ${vseh} testov ni uspelo.` : `Vseh ${vseh} testov je uspelo.`;
+}
+</script></html>

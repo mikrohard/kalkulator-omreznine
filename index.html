@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src https://api.informatika.si; object-src 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Kalkulator omrežnine</title>
+<meta name="description" content="Primerjava omrežnine 2026 in 2027 po mesecih iz 15-minutnih podatkov Moj elektro, s sprotnim preračunom dogovorjenih moči.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="band">
+  <div class="in glava">
+    <div>
+      <h1>Kalkulator omrežnine</h1>
+      <p>Tvoja poraba po tarifah in časovnih blokih 2026 in 2027, mesec po mesec. Premakni dogovorjene moči in takoj vidiš razliko.</p>
+    </div>
+    <div class="uvoz" id="uvoz">
+      <div class="gumbi">
+        <label class="gumb glavni" for="csv">Uvozi CSV</label>
+        <input type="file" id="csv" accept=".csv,.txt,text/csv" multiple>
+        <button type="button" id="apiOdpri" aria-expanded="false" aria-controls="api">Poveži z Moj elektro</button>
+        <button type="button" id="pobrisi" hidden>Pobriši moje podatke</button>
+      </div>
+      <p id="stanje" role="status"></p>
+    </div>
+    <form id="api" hidden autocomplete="off">
+      <p>Prenese 15-minutne meritve od oktobra 2025, dogovorjene moči in priključno moč. Žeton ustvariš v svojem profilu na <a href="https://mojelektro.si" target="_blank" rel="noopener noreferrer">mojelektro.si</a>. Pošlje se samo na api.informatika.si in se ne shrani.</p>
+      <div class="polja">
+        <label>Številka merilnega mesta<input id="mm" placeholder="3-1234567" required></label>
+        <label>Žeton API<input id="zeton" type="password" autocomplete="off" required></label>
+        <button type="submit" id="apiVse" class="glavni">Prenesi vse</button>
+        <button type="submit" id="apiMoci">Samo moči</button>
+      </div>
+    </form>
+    <details class="navodila">
+      <summary>Kako dobim CSV?</summary>
+      <p>Prijavi se na <a href="https://mojelektro.si" target="_blank" rel="noopener noreferrer">mojelektro.si</a>, odpri merilno mesto in zavihek »15 minutni podatki«, izberi obdobje (najbolje od oktobra 2025 naprej) in klikni »Izvozi CSV«. Izbereš lahko več datotek hkrati, prekrivanja se združijo. Datoteke ostanejo v tvojem brskalniku. Izvoz ne vsebuje dogovorjenih moči: te preneseš s povezavo, vpišeš ročno ali jih kalkulator oceni iz konic.</p>
+    </details>
+  </div>
+</header>
+
+<main>
+<section class="band nast" aria-label="Nastavitve">
+  <div class="in polja">
+    <label>Podatki<select id="okno"></select></label>
+    <label>Priključek<select id="faze"><option value="3">trifazni</option><option value="1">enofazni</option></select></label>
+    <label>Priključna moč (kW)<input id="prikljucna" type="number" min="3" max="43" step="1" inputmode="decimal"></label>
+    <label>Obračun energije<select id="net"><option value="0">po časovnih blokih</option><option value="1">letno netiranje</option></select></label>
+    <label>Zneski<select id="ddv"><option value="1">z 22 % DDV</option><option value="0">brez DDV</option></select></label>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="hLeto">
+  <div class="in">
+    <h2 id="hLeto"></h2>
+    <p id="opomba" class="mut"></p>
+    <div id="leto"></div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="hMes">
+  <div class="in">
+    <div class="vrh"><h2 id="hMes">Mesec po mesec</h2><div class="legenda" id="legenda"></div></div>
+    <div id="meseci" class="graf"></div>
+    <div id="podrobno"></div>
+    <details><summary>Tabela vseh mesecev</summary><div class="scroll" id="tabela"></div></details>
+  </div>
+</section>
+
+<section class="band siva" aria-labelledby="hMoci">
+  <div class="in">
+    <h2 id="hMoci">Dogovorjene moči</h2>
+    <div class="izh" id="izhodisca"></div>
+    <div class="vrh"><h3><i class="k s3"></i>Moje moči za 2027</h3>
+      <div class="gumbi">
+        <button type="button" id="optimum" class="glavni">Poišči najcenejše</button>
+        <button type="button" id="kot27">Enako kot 2027</button>
+        <label class="vrstni">Velja od<select id="velja"></select></label>
+      </div>
+    </div>
+    <p id="sodba"></p>
+    <div id="bloki"></div>
+    <p class="mut">Stolpci so najvišje 15-minutne moči po mesecih, razvrščene po urniku 2027. Rdeč stolpec presega tvojo nastavitev. Moči po blokih ne smejo padati, zato se sosednji drsniki po potrebi premaknejo.</p>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="hUrnik">
+  <div class="in">
+    <h2 id="hUrnik">Kdaj velja kateri blok</h2>
+    <p>Blok 1 je najdražji. Višja sezona traja od novembra do februarja; sobote, nedelje in prazniki so prosti dnevi.</p>
+    <div class="scroll"><div id="urnik"></div></div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="hKako">
+  <div class="in kako">
+    <div>
+      <h2 id="hKako">Kako računa</h2>
+      <p>Isto porabo obračuna dvakrat: po urniku in cenah 2026 ter po urniku in cenah 2027. Januar in februar 2026 uporabita takratne postavke, od marca 2026 veljajo nove. Blok 1 je v prehodnem obdobju znižan: 50 % januarja in februarja 2026, 70 % novembra 2026 do februarja 2027, 90 % novembra in decembra 2027.</p>
+      <p>Presežna moč je koren vsote kvadratov 15-minutnih prekoračitev v bloku in mesecu, pomnožena s postavko za moč in faktorjem 1,05. Plača jo le, kdor dogovorjeno moč spremeni sam. Skupaj z dogovorjeno ne preseže priključne moči.</p>
+      <p>Ocena iz meritev vzame povprečje petih najvišjih konic bloka od oktobra do septembra in upošteva najnižjo dovoljeno moč. Če tega obdobja v podatkih ni, uporabi vse meritve.</p>
+    </div>
+    <div>
+      <h3>Česa ne zajema</h3>
+      <p>Velja za uporabniško skupino 0 s 15-minutnimi meritvami. Ne vključuje cene elektrike, prispevkov in trošarine. Pri letnem netiranju je energijski del obračunan od letne razlike med prevzemom in oddajo ter razporejen po mesecih. Izračun je informativen.</p>
+      <h3>Viri</h3>
+      <ul>
+        <li><a href="https://pisrs.si/api/uradni-list/objava/u20262392.pdf">Tarifne postavke 2027, Uradni list RS 2392/2026</a></li>
+        <li><a href="https://pisrs.si/api/uradni-list/objava/u20262394.pdf">Določitev moči za 2027, Uradni list RS 2394/2026</a></li>
+        <li><a href="https://www.agen-rs.si/documents/10926/554036/Sprejeti-akt_20251006/893bdb24-a92b-4596-a044-df93eb81b186">Urnik blokov 2027 in pravila za moč, Agencija za energijo</a></li>
+        <li><a href="https://www.uro.si/documents/d/guest/primer_izracun_presezne_moci">Izračun presežne moči, URO</a></li>
+        <li><a href="https://siol.net/novice/slovenija/omreznina-v-letu-2027-nove-cene-novi-casovni-bloki-in-kaj-to-pomeni-za-gospodinjstva-708458">Primerjava postavk 2026 in 2027, Siol</a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<div id="pas" aria-hidden="true"></div>
+<div id="oblacek" role="tooltip" hidden></div>
+<noscript><p class="band">Kalkulator za delovanje potrebuje JavaScript.</p></noscript>
+<script src="js/omreznina.js"></script>
+<script src="js/mojelektro.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
